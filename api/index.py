@@ -3,14 +3,14 @@ import httpx
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from ytmusicapi import YTMusic
 import yt_dlp
 
 app = FastAPI(
-    title="Sonique YouTube Music Vercel API",
-    description="24/7 Serverless Ad-Free Audio & Metadata API",
-    version="1.1.0"
+    title="Sonique YouTube Music Cloud API",
+    description="24/7 Ad-Free Audio Streaming Engine",
+    version="1.2.0"
 )
 
 # Enable CORS for Flutter mobile & web
@@ -30,6 +30,11 @@ YDL_OPTIONS = {
     'no_warnings': True,
     'extract_flat': False,
     'cachedir': False,
+    'extractor_args': {
+        'youtube': {
+            'player_client': ['android', 'ios', 'mweb']
+        }
+    }
 }
 
 @app.get("/")
@@ -37,7 +42,7 @@ def root():
     return {
         "status": "online",
         "service": "Sonique Vercel Serverless Engine",
-        "version": "1.1.0"
+        "version": "1.2.0"
     }
 
 @app.get("/search")
@@ -75,6 +80,9 @@ def search_songs(q: str = Query(..., description="Query search term")):
 
 @app.get("/stream/{video_id}")
 def get_audio_stream(video_id: str):
+    """
+    Ekstrak direct audio stream URL (m4a/opus) menggunakan Android/iOS client yt-dlp
+    """
     try:
         video_url = f"https://www.youtube.com/watch?v={video_id}"
         with yt_dlp.YoutubeDL(YDL_OPTIONS) as ydl:
@@ -93,23 +101,28 @@ def get_audio_stream(video_id: str):
                 "duration": info.get("duration", 0),
             }
     except Exception as e:
+        # Fallback method: Invidious / Piped audio stream
+        try:
+            r = httpx.get(f"https://pipedapi.kavin.rocks/streams/{video_id}", timeout=5.0)
+            if r.status_code == 200:
+                data = r.json()
+                audio_streams = data.get("audioStreams", [])
+                if audio_streams:
+                    audio_url = audio_streams[-1].get("url")
+                    return {
+                        "id": video_id,
+                        "url": audio_url,
+                        "streamUrl": audio_url,
+                        "audio_url": audio_url,
+                    }
+        except Exception:
+            pass
         raise HTTPException(status_code=500, detail=f"Failed to extract stream: {str(e)}")
 
 @app.get("/audio-play/{video_id}")
 def direct_play_audio(video_id: str):
-    """
-    Direct 302 Redirect to direct audio stream with CORS for Web & Mobile
-    """
-    try:
-        video_url = f"https://www.youtube.com/watch?v={video_id}"
-        with yt_dlp.YoutubeDL(YDL_OPTIONS) as ydl:
-            info = ydl.extract_info(video_url, download=False)
-            audio_url = info.get("url")
-            if not audio_url:
-                raise HTTPException(status_code=404, detail="Audio stream not found")
-            return RedirectResponse(url=audio_url, status_code=302)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    res = get_audio_stream(video_id)
+    return RedirectResponse(url=res["url"], status_code=302)
 
 @app.get("/user/playlists")
 def get_user_playlists(authorization: Optional[str] = Header(None)):
