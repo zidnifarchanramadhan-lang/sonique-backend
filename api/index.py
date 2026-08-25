@@ -1,17 +1,19 @@
 import json
+import httpx
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse, RedirectResponse
 from ytmusicapi import YTMusic
 import yt_dlp
 
 app = FastAPI(
     title="Sonique YouTube Music Vercel API",
     description="24/7 Serverless Ad-Free Audio & Metadata API",
-    version="1.0.0"
+    version="1.1.0"
 )
 
-# Enable CORS for Flutter mobile/web
+# Enable CORS for Flutter mobile & web
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -35,7 +37,7 @@ def root():
     return {
         "status": "online",
         "service": "Sonique Vercel Serverless Engine",
-        "version": "1.0.0"
+        "version": "1.1.0"
     }
 
 @app.get("/search")
@@ -92,6 +94,22 @@ def get_audio_stream(video_id: str):
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to extract stream: {str(e)}")
+
+@app.get("/audio-play/{video_id}")
+def direct_play_audio(video_id: str):
+    """
+    Direct 302 Redirect to direct audio stream with CORS for Web & Mobile
+    """
+    try:
+        video_url = f"https://www.youtube.com/watch?v={video_id}"
+        with yt_dlp.YoutubeDL(YDL_OPTIONS) as ydl:
+            info = ydl.extract_info(video_url, download=False)
+            audio_url = info.get("url")
+            if not audio_url:
+                raise HTTPException(status_code=404, detail="Audio stream not found")
+            return RedirectResponse(url=audio_url, status_code=302)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/user/playlists")
 def get_user_playlists(authorization: Optional[str] = Header(None)):
