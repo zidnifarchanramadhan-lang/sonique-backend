@@ -7,18 +7,23 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+# Non-root user untuk kompatibilitas penuh Hugging Face Spaces & Cloud
+RUN useradd -m -u 1000 user
+USER user
+ENV HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH
 
-# Copy requirements dan install dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+WORKDIR $HOME/app
+
+# Copy requirements dan install
+COPY --chown=user requirements.txt .
+RUN pip install --no-cache-dir --upgrade -r requirements.txt
 
 # Copy source code backend
-COPY . .
+COPY --chown=user . .
 
-# Expose port yang digunakan (PORT environment variable dari cloud provider)
-ENV PORT=8080
-EXPOSE 8080
+# Default port 7860 untuk Hugging Face Spaces / cloud
+ENV PORT=7860
+EXPOSE 7860
 
-# Jalankan server menggunakan Gunicorn + Uvicorn workers untuk concurrency tinggi
-CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-8080} --workers 2"]
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-7860} --workers 2"]
