@@ -10,7 +10,7 @@ import yt_dlp
 app = FastAPI(
     title="Sonique YouTube Music Cloud API",
     description="24/7 Ad-Free Audio Streaming Engine",
-    version="1.5.0"
+    version="1.6.0"
 )
 
 # Enable CORS for Flutter mobile & web
@@ -33,7 +33,7 @@ YDL_OPTS = {
     'nocheckcertificate': True,
     'extractor_args': {
         'youtube': {
-            'player_client': ['android', 'ios']
+            'player_client': ['android_vr', 'tv', 'web_creator']
         }
     }
 }
@@ -43,7 +43,7 @@ def root():
     return {
         "status": "online",
         "service": "Sonique Vercel Serverless Engine",
-        "version": "1.5.0"
+        "version": "1.6.0"
     }
 
 @app.get("/search")
@@ -82,7 +82,7 @@ def search_songs(q: str = Query(..., description="Query search term")):
 @app.get("/stream/{video_id}")
 def get_audio_stream(video_id: str):
     """
-    Ekstrak direct audio stream URL
+    Ekstrak direct audio stream URL (m4a/opus) dari YouTube menggunakan android_vr player client
     """
     try:
         video_url = f"https://www.youtube.com/watch?v={video_id}"
@@ -98,9 +98,9 @@ def get_audio_stream(video_id: str):
                     "codec": info.get("acodec", "m4a"),
                     "bitrate": info.get("abr", 128),
                 }
-            return {"error": "Audio URL not found in info", "id": video_id}
+            raise HTTPException(status_code=404, detail="Audio URL not found")
     except Exception as e:
-        return {"error": str(e), "traceback": traceback.format_exc(), "id": video_id}
+        raise HTTPException(status_code=500, detail=f"Failed to extract stream: {str(e)}")
 
 @app.get("/audio-play/{video_id}")
 def direct_play_audio(video_id: str):
